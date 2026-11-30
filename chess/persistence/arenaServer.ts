@@ -682,7 +682,9 @@ function scheduleArenaBotActivity(arena: InternalArena) {
   const games = new Set(bots.flatMap((entry) => entry.status === "playing" && entry.currentGameId ? [entry.currentGameId] : []));
   games.forEach(scheduleArenaBotTurn);
   if (arena.experienceVersion === 1) {
-    if (arena.status === "active" && !arena.pairingsPaused) after(async () => {
+    if (arena.status === "active" && !arena.pairingsPaused && arena.standings.some(entry =>
+      !entry.bot && entry.status === "waiting" && entry.queueEnabled && !entry.currentGameId &&
+      entry.lastSeenAt && Date.parse(entry.lastSeenAt) >= Date.now() - 20_000)) after(async () => {
       try { await dispatchArenaQueue(arena.id); } catch (error) { console.error("Arena dispatch failed", error); }
     });
     return;
@@ -733,21 +735,36 @@ export async function settleInternalArena(tournamentId: string) {
 }
 
 export async function arenaQueuePresence(tournamentId: string, studentId: string, action: "heartbeat" | "join" | "pause" = "heartbeat", completedGameId?: string): Promise<ArenaQueueState> {
-  const { arena, studentId: sid } = await tournamentAndStudent(tournamentId, studentId);
+  // Presence must not perform two global tournament updates on every heartbeat.
+  // Queue RPCs validate eligibility; lobby/maintenance still persist lifecycle changes.
+  const { arena, studentId: sid } = await tournamentAndStudent(tournamentId, studentId, false);
+  const status = currentArenaStatus(arena.status, arena.starts_at, arena.ends_at);
+  let presenceEntry: { status: string; current_game_id: string | null; queue_enabled: boolean; queue_entered_at: string | null } | null = null;
   if (arena.experience_version === 1) {
     const presence = await client().rpc("arena_queue_presence", { p_tournament_id: arena.id, p_student_id: sid, p_action: action });
     if (presence.error) throw new InternalArenaServerError(presence.error.message, 409);
-    await dispatchArenaQueue(arena.id);
+    const snapshot = presence.data;
+    if (!snapshot || typeof snapshot !== "object") throw new InternalArenaServerError("Queue unavailable. Please try again.", 503);
+    presenceEntry = { status: snapshot.status === "matched" ? "playing" : snapshot.status, current_game_id: snapshot.gameId ?? null,
+      queue_enabled: Boolean(snapshot.queueEnabled), queue_entered_at: snapshot.queueEnteredAt ?? null };
+    if (action !== "pause" && status === "active" && !arena.pairings_paused && presenceEntry.status === "waiting" && presenceEntry.queue_enabled) {
+      // Return the heartbeat immediately. Pairing is atomic in Postgres and the
+      // next heartbeat sees its result, without waiting on other players' work.
+      after(async () => {
+        try { await dispatchArenaQueue(arena.id); }
+        catch (error) { console.error("Arena dispatch failed", error); }
+      });
+    }
   } else if (action === "pause") {
     await pauseInternalArenaQueue(arena.id, sid);
   } else if (action === "join") {
     await joinInternalArena(arena.id, sid);
   }
   const [entry, pairing, settled] = await Promise.all([
-    client().from("internal_arena_entries").select("status,current_game_id,queue_entered_at,queue_enabled").eq("tournament_id", arena.id).eq("student_id", sid).maybeSingle(),
+    presenceEntry ? Promise.resolve({ data: presenceEntry, error: null }) : client().from("internal_arena_entries").select("status,current_game_id,queue_entered_at,queue_enabled").eq("tournament_id", arena.id).eq("student_id", sid).maybeSingle(),
     completedGameId ? client().from("internal_arena_pairings").select("white_student_id,black_student_id,white_points,black_points,status")
       .eq("tournament_id", arena.id).eq("game_id", validId(completedGameId, "game")).maybeSingle() : Promise.resolve({ data: null, error: null }),
-    arena.experience_version === 1 && arena.status === "finished"
+    arena.experience_version === 1 && status === "finished"
       ? client().from("internal_arena_results").select("tournament_id").eq("tournament_id", arena.id).maybeSingle()
       : Promise.resolve({ data: null, error: null })
   ]);
@@ -758,9 +775,9 @@ export async function arenaQueuePresence(tournamentId: string, studentId: string
   return {
     status: gameId ? "matched" : entry.data?.status === "waiting" ? "waiting" : "joined", gameId,
     serverTime: new Date().toISOString(), queueEnabled: entry.data?.queue_enabled ?? false,
-    queueEnteredAt: entry.data?.queue_entered_at ?? null, tournamentStatus: arena.status,
+    queueEnteredAt: entry.data?.queue_entered_at ?? null, tournamentStatus: status,
     pairingsPaused: Boolean(arena.pairings_paused), startsAt: arena.starts_at, endsAt: arena.ends_at,
-    finalizing: arena.status === "finished" && !settled.data,
+    finalizing: status === "finished" && !settled.data,
     points: p?.status === "completed" ? p.white_student_id === sid ? p.white_points : p.black_student_id === sid ? p.black_points : null : null
   };
 }

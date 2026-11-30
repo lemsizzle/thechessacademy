@@ -4,7 +4,7 @@ vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServiceClient: mocks.client }));
 vi.mock("@/lib/avatar/supabaseAvatar", () => ({ getStudentAvatarDisplayData: async () => ({ avatars: {}, items: [] }) }));
 vi.mock("@/chess/persistence/liveGameServer", () => ({ advanceArenaBotGame: mocks.advance }));
-import { forceInternalArenaPair, getTeacherInternalArenaLobby, manageInternalArenaBot } from "@/chess/persistence/arenaServer";
+import { arenaQueuePresence, forceInternalArenaPair, getTeacherInternalArenaLobby, manageInternalArenaBot } from "@/chess/persistence/arenaServer";
 
 const arenaId = "11111111-1111-4111-8111-111111111111";
 const alpha = "22222222-2222-4222-8222-222222222222";
@@ -42,6 +42,35 @@ beforeEach(() => {
 });
 
 describe("Arena computer-player management", () => {
+  it("returns queue presence before dispatch and reuses the atomic RPC snapshot", async () => {
+    tables.internal_arena_tournaments[0].experience_version = 1;
+    tables.students.push({ id: human, is_active: true, class_group: null });
+    const reads = vi.fn(from);
+    mocks.client.mockReturnValue({ from: reads, rpc: mocks.rpc });
+    mocks.rpc.mockResolvedValueOnce({ data: { status: "waiting", gameId: null, queueEnabled: true, queueEnteredAt: "2026-12-01T00:00:00Z" }, error: null });
+    const queue = await arenaQueuePresence(arenaId, human);
+    expect(queue).toMatchObject({ status: "waiting", gameId: null, queueEnabled: true, tournamentStatus: "active" });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(reads.mock.calls.map(([table]) => table)).toEqual(["internal_arena_tournaments", "students"]);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.rpc).toHaveBeenLastCalledWith("pair_arena_waiting_students", { p_tournament_id: arenaId });
+  });
+  it("does not dispatch pairings for a paused or already matched player", async () => {
+    tables.internal_arena_tournaments[0].experience_version = 1;
+    tables.students.push({ id: human, is_active: true, class_group: null });
+    mocks.rpc.mockResolvedValueOnce({ data: { status: "joined", gameId: null, queueEnabled: false }, error: null });
+    expect((await arenaQueuePresence(arenaId, human, "pause")).queueEnabled).toBe(false);
+    expect(mocks.after).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValueOnce({ data: { status: "matched", gameId, queueEnabled: true }, error: null });
+    expect((await arenaQueuePresence(arenaId, human)).gameId).toBe(gameId);
+    expect(mocks.rpc).not.toHaveBeenCalledWith("pair_arena_waiting_students", expect.anything());
+  });
+  it("does not dispatch modern tournament queues when only bots are waiting", async () => {
+    tables.internal_arena_tournaments[0].experience_version = 1;
+    await getTeacherInternalArenaLobby(arenaId);
+    expect(mocks.after).not.toHaveBeenCalled();
+  });
   it("force-pairs two bots through the server-only bot-pair RPC and schedules play", async () => {
     expect(await forceInternalArenaPair(arenaId,alpha,beta)).toEqual({status:"matched",gameId});
     expect(mocks.rpc).toHaveBeenCalledWith("match_internal_arena_bot_pair",expect.objectContaining({p_tournament_id:arenaId,p_first_bot_id:alpha,p_second_bot_id:beta}));

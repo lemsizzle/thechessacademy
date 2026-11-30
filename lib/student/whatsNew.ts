@@ -12,6 +12,7 @@ export type StudentUpdate = {
 // the release that makes an item usable.
 // Keep this independent of gameplay/data APIs: opening the popup needs no DB read.
 export const studentUpdates: readonly StudentUpdate[] = [
+  { id: "arena-connection-recovery", date: "2026-12-01", category: "Feature", title: "Smoother tournament connections", description: "Tournament queues now do less background work and reconnect more clearly on a slow connection, helping you reach your next game without timeout messages." },
   { id: "brilliant-game-review", date: "2026-11-24", category: "Feature", title: "Celebrate brilliant moves", description: "Game analysis now checks for sound piece sacrifices when you select Find my key moments. Look for !! Brilliant, then select the move to see the position and learn why it works." },
   { id: "minions-chess-set", date: "2026-11-23", category: "Avatar Store", title: "Banana-powered checkmates", description: "Find the Mythic Minions Chess Set in the Avatar Store for 1,000 coins. Yellow and purple goggled pieces come with a banana-yellow and navy board. After purchasing, choose your board and pieces with the gear beside a chessboard." },
   { id: "contact-coach-email", date: "2026-11-23", category: "Feature", title: "Contact Coach Lem", description: "Use Contact in the top bar (the envelope on phones) to open an email to Coach Lem. It is also available on the welcome and login pages." },

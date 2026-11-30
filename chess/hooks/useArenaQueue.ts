@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ArenaQueueState } from "@/chess/arena/types";
 import { arenaPresencePollMs } from "@/lib/pollingPolicy";
+import { arenaConnectionError } from "@/chess/arena/connectionError";
 
 export function useArenaQueue(tournamentId?: string | null, gameId?: string, navigate = true) {
   const router = useRouter();
@@ -33,7 +34,7 @@ export function useArenaQueue(tournamentId?: string | null, gameId?: string, nav
       setQueue(body.queue); setError("");
       return body.queue;
     } catch (caught) {
-      if (mounted.current && id === requestId.current) setError(caught instanceof Error ? caught.message : "Reconnecting to the Arena…");
+      if (mounted.current && id === requestId.current) setError(arenaConnectionError(caught));
     } finally {
       if (id === requestId.current) { loading.current = false; if (mounted.current) setPending(false); }
     }
