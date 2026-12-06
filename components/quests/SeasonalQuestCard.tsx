@@ -44,7 +44,7 @@ export function SeasonalQuestCard({ hunt }: { hunt: SeasonalBotHunt }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-black text-orange-100">{hunt.title}</h2>
         <span className="rounded-full bg-orange-300/15 px-3 py-1 text-xs font-black text-orange-100">
-          {state === "completed" ? "Completed!" : !visitorsVisible ? "Visitors have left" : state === "active" ? "Automatically active" : "Coming soon"}
+          {state === "completed" ? "Completed!" : state === "upcoming" ? "Coming soon" : !visitorsVisible ? "Visitors have left" : "Automatically active"}
         </span>
       </div>
       <p className="mt-2 text-sm text-slate-200">Beat all {hunt.bots.length} {hunt.label} visitors in Play. Wins with hints or takebacks don't count.</p>
@@ -62,7 +62,7 @@ export function SeasonalQuestCard({ hunt }: { hunt: SeasonalBotHunt }) {
         </ul>
       </>}
       {state === "active" && visitorsVisible && <Link href="/student/play#computer-game" className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-orange-200 px-4 py-2 text-sm font-black text-slate-950 hover:bg-orange-100">Meet the {hunt.label} bots</Link>}
-      {!visitorsVisible && <p className="mt-3 text-sm text-slate-300">These visitors have left Play. Your saved quest progress and earned badges are kept.</p>}
+      {!visitorsVisible && state !== "upcoming" && <p className="mt-3 text-sm text-slate-300">These visitors have left Play. Your saved quest progress and earned badges are kept.</p>}
       {state === "completed" && <p className="mt-3 text-sm text-emerald-200">You conquered the {hunt.title}! Your XP{hunt.badge ? ", coins, and badge" : " and coins"} are saved.</p>}
     </Card>
   );

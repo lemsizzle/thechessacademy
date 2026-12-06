@@ -31,8 +31,9 @@ export function GameSetup({ unlockedBotIds, onStart, seasonalReductions = {} }: 
       <div className="flex items-center gap-3">
         <BotPortrait src={bot.portrait} selected />
         <div className="min-w-0 flex-1"><p className="truncate font-black text-white">{bot.name}</p><p className="text-xs text-slate-400">{colorChoices.find(choice => choice.id === color)?.label} · {timeControl.name}</p></div>
-        <Button type="button" onClick={startGame} className="shrink-0">Start vs {bot.name}</Button>
+        <Button type="button" onClick={startGame} aria-label={`Start vs ${bot.name}`} className="shrink-0"><span className="sm:hidden">Play</span><span className="hidden sm:inline">Start vs {bot.name}</span></Button>
       </div>
+      {seasonalBots.some(candidate => candidate.id === bot.id) && <p className="mt-2 text-sm leading-relaxed text-amber-100">{bot.description}</p>}
       <details className="mt-2 text-sm">
         <summary className="min-h-11 cursor-pointer py-3 font-bold text-cyan-200">Game settings</summary>
         <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
@@ -65,6 +66,7 @@ export function GameSetup({ unlockedBotIds, onStart, seasonalReductions = {} }: 
         <button key={difficulty.id} type="button" onClick={() => setBot(difficulty)} aria-pressed={bot.id === difficulty.id} className={`min-w-0 rounded-xl border p-2 text-center transition-colors focus-visible:outline focus-visible:outline-orange-200 ${bot.id === difficulty.id ? "border-orange-200 bg-orange-300/10" : "border-white/10 hover:bg-white/5"}`}>
           <BotPortrait src={difficulty.portrait} size="choice" selected={bot.id === difficulty.id} />
           <span className="mt-2 block text-xs font-black text-white">{difficulty.name}</span>
+          <span className="block text-[10px] text-slate-400">{difficulty.title}</span>
           {(seasonalReductions?.[difficulty.id] ?? 0) > 0 && <span className="block text-[10px] text-orange-100">Adjusted for you</span>}
         </button>)}</div>
       <details className="mt-2 text-xs text-slate-300">

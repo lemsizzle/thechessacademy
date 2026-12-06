@@ -14,5 +14,9 @@ export async function createSeasonalTestDatabase() {
   const row = (await db.query("select is_active,is_live from academy_quests where id='thanksgiving-2026-bot-quest'")).rows[0];
   if (row.is_active || row.is_live) throw Error('Quest must be staged until app deployment.');
   await db.exec("update academy_quests set is_active=true,is_live=true where id='thanksgiving-2026-bot-quest';");
+  await db.exec(readFileSync('supabase/migrations/20261207000000_christmas_bot_hunt.sql','utf8'));
+  const christmas = (await db.query("select is_active,is_live from academy_quests where id='christmas-2026-bot-quest'")).rows[0];
+  if (christmas.is_active || christmas.is_live) throw Error('Christmas must be staged until deployment.');
+  await db.exec("update academy_quests set is_active=true,is_live=true where id='christmas-2026-bot-quest';");
   return db;
 }

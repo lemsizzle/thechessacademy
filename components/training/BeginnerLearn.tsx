@@ -73,6 +73,7 @@ function LearnBoard({ puzzle, index, topic, solvedCount, onSolved, onIndex, onBa
   const [hint, setHint] = useState(0);
   const [message, setMessage] = useState("");
   const [followStage, setFollowStage] = useState(0);
+  const [boardArrows, setBoardArrows] = useState<Array<{ startSquare: string; endSquare: string; color: string }>>([]);
   const heading = useRef<HTMLElement>(null);
   function revealBoard() { heading.current?.scrollIntoView({ block: "start", behavior: "instant" }); }
   useEffect(() => { heading.current?.scrollIntoView({ block: "start", behavior: "instant" }); }, []);
@@ -81,6 +82,10 @@ function LearnBoard({ puzzle, index, topic, solvedCount, onSolved, onIndex, onBa
   const followUp = useMemo(() => answer ? learnFollowUp(puzzle, answer) : [], [answer, puzzle]);
   const shown = followStage ? followUp[followStage - 1] : move;
   const solution = useMemo(() => playUci(new Chess(puzzle.fen), puzzle.solutions[0]), [puzzle]);
+  const hintArrows = useMemo(() => !answer && hint > 1
+    ? [{ startSquare: solution.from, endSquare: solution.to, color: "rgba(52,211,153,0.8)" }]
+    : [], [answer, hint, solution]);
+  useEffect(() => { setBoardArrows([]); }, [shown?.after, puzzle.fen]);
   useEffect(() => {
     if (followStage !== 1) return;
     const timer = window.setTimeout(() => setFollowStage(2), 1100);
@@ -98,7 +103,7 @@ function LearnBoard({ puzzle, index, topic, solvedCount, onSolved, onIndex, onBa
     }
     setAnswer(value); setMessage(""); onSolved();
   }
-  function reset() { setAnswer(""); setDemonstration(false); setFollowStage(0); setHint(0); setMessage(""); }
+  function reset() { setAnswer(""); setDemonstration(false); setFollowStage(0); setHint(0); setMessage(""); setBoardArrows([]); }
   return <section>
     <header ref={heading} className={styles.header}>
       <button type="button" onClick={onBack} className="min-h-11 font-bold text-cyan-200">← All Learn sets</button>
@@ -114,7 +119,9 @@ function LearnBoard({ puzzle, index, topic, solvedCount, onSolved, onIndex, onBa
             lastMove={shown ? [shown.from, shown.to] : null} onMove={tryMove}
             onIllegalMove={() => setMessage("That move is not legal. Try another square, or use a hint.")}
             circles={!answer && hint > 0 ? [{ square: solution.from, color: "rgba(251,191,36,0.8)" }] : []}
-            arrows={!answer && hint > 1 ? [{ startSquare: solution.from, endSquare: solution.to, color: "rgba(52,211,153,0.8)" }] : []} />
+            allowDrawingArrows arrows={[...boardArrows, ...hintArrows]}
+            onArrowsChange={arrows => setBoardArrows(arrows.filter(arrow => !hintArrows.some(hintArrow => hintArrow.startSquare === arrow.startSquare && hintArrow.endSquare === arrow.endSquare && hintArrow.color === arrow.color)))}
+            onClearAnnotations={() => setBoardArrows([])} />
         </div>
       </div>
       <aside className={styles.panel} aria-label="Beginner puzzle instructions">
@@ -131,7 +138,7 @@ function LearnBoard({ puzzle, index, topic, solvedCount, onSolved, onIndex, onBa
           {answer ? <><strong className="block">{demonstration ? "Watch, then try it yourself" : "You found it!"}</strong>{learnExplanation(puzzle, answer)}{followStage > 0 && <p className="mt-2">Example: Black plays {followUp[0].san}, then White plays {followUp[1].san}.</p>}</>
             : message || (hint ? `Try your ${pieceName[solution.piece]} on ${solution.from}.${hint > 1 ? ` The arrow shows ${solution.to}.` : " Look for where it can solve the task."}` : "Tap a white piece, then its destination—or drag it. You can ask for a hint anytime.")}
         </div>
-        <details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer font-bold text-cyan-200">How it works</summary><p className="mt-2 text-sm leading-6 text-slate-300">{topic.lesson}</p></details>
+        <details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer font-bold text-cyan-200">How it works</summary><p className="mt-2 text-sm leading-6 text-slate-300">{topic.lesson}</p><p className="mt-2 text-sm leading-6 text-slate-300">Right-click and drag between squares to draw an arrow. Right-click a square to circle it. Click the board to clear your drawings.</p></details>
         {solvedCount === 30 && <p className="rounded-lg bg-amber-300/10 p-3 text-sm font-bold text-amber-100">All 30 solved! You can revisit any puzzle for practice.</p>}
         <label className="mt-1 block text-xs font-bold text-slate-400">Choose a puzzle
           <select aria-label="Choose a puzzle" value={index} onChange={event => onIndex(Number(event.target.value))} className="mt-1 min-h-11 w-full rounded-lg border border-white/20 bg-slate-900 px-3 text-sm text-white">
